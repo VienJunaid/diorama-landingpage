@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000">
+  <title>Horse Journey · Vien Tran</title>
+  <style>
+    html, body, iframe { width: 100%; height: 100%; margin: 0; border: 0; }
+    html, body { overflow: hidden; background: #000; }
+    iframe { display: block; }
+  </style>
+  <script>
+    window.addEventListener('message', (event) => {
+      const frame = document.querySelector('iframe')
+      if (event.origin !== location.origin || event.source !== frame?.contentWindow) return
+      if (event.data?.type === 'scene-change') {
+        const url = new URL(location.href)
+        url.searchParams.set('scene', event.data.scene)
+        history.replaceState(history.state, '', url)
+      } else if (event.data?.type === 'exit-scenery') {
+        location.replace('/')
+      }
+    })
+  </script>
+</head>
+<body>
+  <iframe title="Horse journey scenery" src=""></iframe>
+  <script>
+    const scene = new URLSearchParams(location.search).get('scene') || 'journey-couple'
+    document.querySelector('iframe').src = `/index.html?scene=${encodeURIComponent(scene)}`
+  </script>
+</body>
+</html>

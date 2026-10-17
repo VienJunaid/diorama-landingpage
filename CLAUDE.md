@@ -94,6 +94,10 @@ everything the sync writes is committed.
 | `&debug` | Renderer, grid size, FPS and ms per frame |
 | `&renderer=canvas2d` | Use the fallback renderer |
 
+**Direct scenery links:** `/scenery/?scene=<scene-id>` opens any scene by ID, and `/scenery-horse/`
+opens `journey-couple`. The route entry pages embed the root app so GitHub Pages can serve these
+static paths without rewrites. Scene links are listed in [SCENERY-LINKS.md](SCENERY-LINKS.md).
+
 ## Architecture (short version; see ARCHITECTURE.md)
 
 ```
@@ -129,6 +133,8 @@ tools/               sync-dashboard.mjs
   throws, it is removed and the site falls back to the plain document.
 - **Routing is the URL hash** (`#about`). The dock links are ordinary anchors; `hashchange` calls
   `showPage`. Back and forward work.
+- **Direct scenery routes** are static entry pages in `scenery/` and `scenery-horse/`; they embed
+  `/index.html` and keep the current scene in the outer URL query string.
 - **Visitor settings** live in `localStorage` (`site:prefs`): `hour24`, `verse`, `glass`, and
   `backgrounds` (page id → scene name). There is no server.
 - **Panels on text pages are darker** than the dashboard's (`.content { --panel: … }`), because long

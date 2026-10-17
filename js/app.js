@@ -188,6 +188,7 @@ async function boot() {
     const dir = d === 'next' ? 1 : -1
     if (view.scenery) {
       view.galleryIndex = (view.galleryIndex + dir + names.length) % names.length
+      syncSceneryUrl(names[view.galleryIndex])
       return refresh(dir)
     }
     navDir = dir
@@ -461,6 +462,13 @@ async function boot() {
   // ---- scenery mode: only the art, and one faint ✕ to come back
 
   const exit = el('button', { className: 'exit-scenery', ariaLabel: 'Exit scenery mode', onclick: () => setScenery(false) }, '✕')
+  function syncSceneryUrl(scene) {
+    const url = new URL(location.href)
+    if (scene) url.searchParams.set('scene', scene)
+    else url.searchParams.delete('scene')
+    history.replaceState(history.state, '', url)
+    if (parent !== window) parent.postMessage({ type: scene ? 'scene-change' : 'exit-scenery', scene }, location.origin)
+  }
   function setScenery(on, start) {
     if (on === view.scenery) return
     // Start from whatever is on screen, or from the scene asked for (Settings → Horse journey)
@@ -472,12 +480,12 @@ async function boot() {
     else exit.remove()
     paintSalah()
     refresh(1)
+    syncSceneryUrl(on ? names[view.galleryIndex] : null)
   }
   // ?scene=<name> opens scenery mode on a scene, like the dashboard
   const wanted = new URLSearchParams(location.search).get('scene')
   if (wanted && names.includes(wanted)) {
-    setScenery(true)
-    view.galleryIndex = index(wanted)
+    setScenery(true, wanted)
     refresh(1, false)
   }
 
