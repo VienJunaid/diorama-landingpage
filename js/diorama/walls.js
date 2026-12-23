@@ -15,7 +15,7 @@ import { BufferGeometry, Float32BufferAttribute, Group, LineBasicMaterial, LineS
  */
 
 /** Wall height in voxels: tall enough that the verse clears the masjid's hall roof. */
-export const WALL_HEIGHT = 62
+export const WALL_HEIGHT = 54
 const GLASS = '#9fb0ff', EDGE = '#6b78a8'
 
 /**
@@ -33,9 +33,9 @@ function wallsFor(n) {
   }
 }
 const SLOTS = [
-  { box: '.top-center', wall: 'back', region: [3, 70, 2, 26] },
-  { box: '.top-left', wall: 'left', region: [3, 33, 8, 40] },
-  { box: '.top-right', wall: 'left', region: [36, 70, 4, 44] },
+  { box: '.top-center', wall: 'back', region: [3, 70, 2, 20] },
+  { box: '.top-left', wall: 'left', region: [3, 33, 6, 32] },
+  { box: '.top-right', wall: 'left', region: [36, 70, 3, 35] },
 ]
 
 export function createWalls({ n, home, narrow }) {

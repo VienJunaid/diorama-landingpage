@@ -34,6 +34,8 @@ import { createWalls } from './walls.js'
 const FPS = 30
 /** Render pixels per voxel: 3 shows each voxel's faces and the models' details while the pixels stay big. */
 const PIXELS_PER_VOXEL = 3
+/** On wide screens, the glass box's share of the window's width at least. */
+const BOX_SHARE = 0.52
 /** But never a render pixel smaller than this many CSS pixels, or it stops looking like pixel art. */
 const MIN_PIXEL = 1.6
 /** The change from one diorama to the other, as long as the 2D scenes' wipe (scene-view.js). */
@@ -113,8 +115,13 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
     if (r.width < 8 || r.height < 8) return
     const dpr = window.devicePixelRatio || 1
     const { extent } = current.view
-    // Device pixels per world unit if the diorama filled the area, with a little margin
-    const fit = Math.min((r.width * dpr) / extent.width, (r.height * dpr) / extent.height) * 0.96
+    // Device pixels per world unit if the diorama filled the area, with a little margin. On a wide
+    // window that leaves sky at the sides, so there the glass box takes a set share of the width
+    // instead, and the scenery round it reaches the window's left and right edges.
+    const inArea = Math.min((r.width * dpr) / extent.width, (r.height * dpr) / extent.height) * 0.96
+    const byWidth = narrow.matches ? 0 : (window.innerWidth * dpr * BOX_SHARE) / extent.width
+    const fit = Math.max(inArea, byWidth)
+    const zoom = fit / inArea
     const p = Math.max(1, Math.floor(fit / PIXELS_PER_VOXEL), Math.round(MIN_PIXEL * dpr)) // device pixels per render pixel
     const w = Math.ceil((window.innerWidth * dpr) / p), h = Math.ceil((window.innerHeight * dpr) / p)
     if (w !== size.w || h !== size.h || p !== size.p) {
@@ -134,7 +141,9 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
       if (!wipe) showSky()
     }
     const scale = dpr / p // render pixels per CSS pixel
-    for (const s of Object.values(sets)) s.view.frame(fit / p, (r.left + r.width / 2) * scale, (r.top + r.height / 2) * scale, w, h)
+    // Zoomed in, the walls' tops stay at the area's top and the floor's front runs down toward the dock
+    const cy = zoom > 1 ? r.top * scale + (extent.height * fit) / p / 2 : (r.top + r.height / 2) * scale
+    for (const s of Object.values(sets)) s.view.frame(fit / p, (r.left + r.width / 2) * scale, cy, w, h)
     dirty = true
   }
 

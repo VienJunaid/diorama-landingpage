@@ -72,7 +72,7 @@ export function buildHaram() {
     uniform vec2 uRes;
     float haramFade() {
       vec2 f = gl_FragCoord.xy / uRes;
-      float side = 1.0 - smoothstep(0.6, 0.97, abs(f.x * 2.0 - 1.0));
+      float side = 1.0 - smoothstep(0.8, 1.0, abs(f.x * 2.0 - 1.0));
       float bottom = smoothstep(0.03, 0.22, f.y);
       return side * bottom;
     }
