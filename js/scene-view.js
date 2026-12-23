@@ -118,6 +118,10 @@ export function createSceneView(canvas, config, pages) {
       // Reduced motion: cut straight to the new scene
       nav.start = wipe && !still ? performance.now() : -1
     },
+    /** Stop drawing while something else covers the canvas (the 3D home scene). */
+    pause(on) {
+      loop.setPaused(on)
+    },
     destroy() {
       loop.stop()
       clearTimeout(resizing)

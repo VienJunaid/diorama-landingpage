@@ -129,14 +129,43 @@ async function boot() {
   view.page = pageFromHash()
 
   const sceneView = createSceneView($('#scene'), config, loaded)
+  // The 3D home scene (js/diorama/). Only with ?diorama in the address while it is being built.
+  // The home backgrounds that have a diorama; the others show their 2D scene as before.
+  const DIORAMAS = { 'farooq-isha': 'farooq', 'farooq-isha-couple': 'farooq', 'kaaba-dhuhr': 'kaaba', 'kaaba-dhuhr-couple': 'kaaba' }
+  let diorama = null
   /** Bring the canvas and the theme in line with `view`. */
   function refresh(dir = 1, wipe = true) {
     const i = activeScene()
     sceneView.show(i, dir, wipe)
-    applyTheme(loaded[i].theme)
-    $('meta[name="theme-color"]')?.setAttribute('content', loaded[i].theme.background)
+    // The diorama covers the home page; the 2D scene rests underneath so only one renderer runs
+    const which = DIORAMAS[names[i]]
+    const onDiorama = !!diorama && !!which && pages[view.page].id === 'home' && !view.scenery
+    if (onDiorama) diorama.show(which, dir, wipe)
+    diorama?.setActive(onDiorama)
+    sceneView.pause(onDiorama)
+    // Each diorama matches its 2D scene, so the boxes take that scene's colors
+    const theme = loaded[i].theme
+    applyTheme(theme)
+    $('meta[name="theme-color"]')?.setAttribute('content', theme.background)
   }
   refresh(1, false)
+  if (new URLSearchParams(location.search).has('diorama')) {
+    document.documentElement.classList.add('diorama')
+    import('./diorama/main.js')
+      .then(({ createDiorama }) => {
+        diorama = createDiorama({
+          area: $('#diorama-area'),
+          after: $('#scene'),
+          // The objects open their sections through the usual hash routing, so Back works
+          onOpen: (link) => { location.hash = link.href },
+        })
+        refresh(1, false)
+      })
+      .catch((err) => {
+        console.warn('3D home scene failed, keeping the 2D scene', err)
+        document.documentElement.classList.remove('diorama')
+      })
+  }
 
   // ---- pages
 

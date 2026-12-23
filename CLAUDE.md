@@ -63,6 +63,13 @@ Also available in the picker and scenery mode: `aqsa-sunset`, `journey`.
     "as home". It is still not in the ▣ Background picker, and no other page can show it
     (`sceneFor` in `js/app.js` allows it for the home page alone). The riders' assets are
     `rider-*`, in the sync script's `PERSONAL` list.
+  - **Second exception, asked for on 2026-12-23:** the 3D home diorama (`js/diorama/`, on the
+    `diorama` branch) shows the two of us twice, as small voxel figures with plain faces, in the
+    Atlanta outfits (`vien-atlanta`, `wife-atlanta`): one couple by the fountain, one strolling the
+    cross path. They are drawn in `js/diorama/scene.js` (`couple`), not taken from the synced assets.
+    The Kaaba diorama (`js/diorama/kaaba.js`, asked for the same day) also has the two of us, walking
+    the tawaf side by side among the pilgrims: him in white ihram, her in a white abaya and cream
+    hijab. Nothing in that scene is clickable, out of respect.
 - **Faces are always plain** on any character, as in the dashboard.
 - **Never type Quran text by hand.** Verses come from `data/verses.json`, which the sync script builds
   from the dashboard's `quran.json` (Tanzil, unmodified). The verse list is the dashboard's curated

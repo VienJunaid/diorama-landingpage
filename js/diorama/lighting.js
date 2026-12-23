@@ -1,0 +1,121 @@
+import { AmbientLight, DirectionalLight } from 'three'
+import { bayer, hash } from '../engine/scene/pixels.js'
+
+/*
+ * Night (the Al-Farooq courtyard): a cool sky and moonlight over everything, and warm floodlights
+ * on the masjid's facade. Day (the Kaaba): the 2D Kaaba scene's pale midday sky and a high sun.
+ * The windows, arches, lanterns and the board glow on their own (voxels.js), so they stay warm
+ * whatever the lights do.
+ */
+
+/** The dashboard's Isha sky (farooqNight), top to bottom. */
+const SKY = ['#070b1c', '#0b1024', '#111a36', '#182446', '#202e54', '#2a3860']
+/** The 2D Kaaba scene's midday sky (kaaba.js), top to bottom. */
+const SKY_DAY = ['#86acd6', '#94b6dc', '#a3c0e1', '#b2cae6', '#c0d4ea', '#cedeef']
+const SUN = '#fffbea', SUN_HALO = '#e4eef8', CLOUD = '#f1f5fa', CLOUD_SHADE = '#dbe5f0'
+const STAR = '#e8ecff', STAR_DIM = '#8a93c0', MOON = '#fff4d6', MOON_SHADE = '#e6d4a8'
+
+/** Sunlight for the Kaaba at midday: bright and nearly white, from high up and a little behind. */
+export function addDayLights(scene) {
+  scene.add(new AmbientLight('#eef2ff', 1.1))
+  const sun = new DirectionalLight('#fff6e4', 1.3)
+  sun.position.set(-0.35, 1, 0.45)
+  const fill = new DirectionalLight('#dfe8ff', 0.35)
+  fill.position.set(0.6, 0.2, 0.4)
+  scene.add(sun, sun.target, fill, fill.target)
+}
+
+/** The midday sky: the dithered gradient, a soft sun and a few low clouds. Nothing twinkles. */
+export function paintDaySky(canvas, w, h) {
+  canvas.width = w
+  canvas.height = h
+  const g = canvas.getContext('2d')
+  const img = g.createImageData(w, h)
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const sky = SKY_DAY.map(rgb), sun = rgb(SUN), halo = rgb(SUN_HALO), cloud = rgb(CLOUD), shade = rgb(CLOUD_SHADE)
+  const put = (x, y, c) => x >= 0 && y >= 0 && x < w && y < h && img.data.set([...c, 255], (y * w + x) * 4)
+  const s = h / 120
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const f = Math.min(0.999, y / (h * 0.9)) * (sky.length - 1)
+      const i = Math.floor(f)
+      put(x, y, f - i > bayer(x, y) ? sky[Math.min(sky.length - 1, i + 1)] : sky[i])
+    }
+  // The sun, high on the left (the clock tower stands on the right of the Kaaba's sky), with a dithered halo
+  const sx = Math.round(w * 0.09), sy = Math.round(h * 0.12), sr = Math.round(4 * s)
+  for (let y = sy - sr * 3; y <= sy + sr * 3; y++)
+    for (let x = sx - sr * 3; x <= sx + sr * 3; x++) {
+      const d = Math.hypot(x - sx, y - sy)
+      if (d <= sr) put(x, y, sun)
+      else if (d <= sr * 2.6 && bayer(x, y) < 0.55 - (d / (sr * 2.6)) * 0.5) put(x, y, halo)
+    }
+  // A few flat-bottomed clouds, made of overlapping puffs
+  for (const [cx, cy, n] of [[0.26, 0.15, 5], [0.36, 0.3, 4], [0.62, 0.1, 6], [0.9, 0.36, 4]]) {
+    for (let k = 0; k < n; k++) {
+      const px = w * cx + (k - n / 2) * 5 * s, py = h * cy - Math.sin((k / (n - 1)) * Math.PI) * 2.5 * s, pr = (2.2 + hash(k, n) * 1.6) * s
+      const base = h * cy + 1.6 * s
+      for (let y = Math.floor(py - pr); y <= base; y++)
+        for (let x = Math.floor(px - pr); x <= px + pr; x++)
+          if (Math.hypot(x - px, y - py) <= pr) put(x, y, y > base - s ? shade : cloud)
+    }
+  }
+  g.putImageData(img, 0, 0)
+  return { twinkle() {} }
+}
+
+export function addNightLights(scene) {
+  // Balanced so the faces the camera sees land near the 2D scene's own colors: the floodlit
+  // facade (+z) at about full strength, roofs and paving (+y) a little under, the east sides (+x)
+  // about half, so the block reads as solid.
+  scene.add(new AmbientLight('#9aa4d8', 0.7))
+  const moon = new DirectionalLight('#b8c4ff', 0.35)
+  moon.position.set(-0.3, 1, 0.1)
+  const flood = new DirectionalLight('#ffe2b8', 1.05)
+  flood.position.set(0.25, 0.3, 1)
+  scene.add(moon, moon.target, flood, flood.target)
+}
+
+/**
+ * The night sky, painted into its own `canvas` behind the walls' boxes at the render's size, so one
+ * pixel is one render pixel: a dithered gradient, stars, and the crescent moon, drawn like the 2D
+ * scene's sky. The returned `twinkle(t)` redraws the stars.
+ */
+export function paintSky(canvas, w, h) {
+  canvas.width = w
+  canvas.height = h
+  const g = canvas.getContext('2d')
+  const img = g.createImageData(w, h)
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const sky = SKY.map(rgb), star = rgb(STAR), dim = rgb(STAR_DIM), moon = rgb(MOON), shade = rgb(MOON_SHADE)
+  const put = (x, y, c) => img.data.set([...c, 255], (y * w + x) * 4)
+  // The 2D scene is 120 pixels tall; keep its star density and moon size at this resolution
+  const s = h / 120
+  const stars = []
+  const starChance = 0.012 / (s * s)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const f = Math.min(0.999, y / (h * 0.9)) * (sky.length - 1)
+      const i = Math.floor(f)
+      put(x, y, f - i > bayer(x, y) ? sky[Math.min(sky.length - 1, i + 1)] : sky[i])
+      if (y < h * 0.55 && hash(x, y) < starChance) {
+        put(x, y, hash(y, x) < 0.4 ? star : dim)
+        stars.push({ x, y, ph: hash(y, x) * 6.28, speed: 0.4 + hash(x, y * 3) * 0.8 })
+      }
+    }
+  const mx = Math.round(w * 0.86), my = Math.round(h * 0.13), mr = Math.round(5 * s)
+  for (let y = my - mr; y <= my + mr; y++)
+    for (let x = mx - mr; x <= mx + mr; x++) {
+      const d1 = Math.hypot(x - mx, y - my), d2 = Math.hypot(x - mx - 2.5 * s, y - my + 1.5 * s)
+      if (x >= 0 && y >= 0 && x < w && y < h && d1 <= mr && d2 > mr * 0.85) put(x, y, d1 > mr - 1 ? shade : moon)
+    }
+  g.putImageData(img, 0, 0)
+  return {
+    /** Twinkle: each star drifts between bright and dim at its own pace. */
+    twinkle(t) {
+      for (const st of stars) {
+        g.fillStyle = Math.sin(t * st.speed + st.ph) > 0.2 ? STAR : STAR_DIM
+        g.fillRect(st.x, st.y, 1, 1)
+      }
+    },
+  }
+}

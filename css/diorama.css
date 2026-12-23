@@ -1,0 +1,80 @@
+/*
+ * The 3D home scene (js/diorama/). Off unless html.diorama is set; while it is, the diorama's canvas
+ * covers the 2D scene and frames itself in .diorama-area, which fills the home page above the dock.
+ *
+ * Wide screens: the verse, the clock and the Salah box are moved onto the diorama's glass
+ * walls (.diorama-walls, laid out by js/diorama/walls.js), between the sky and the diorama, so the
+ * page itself lets the pointer through to them. Phones: the boxes stay in the page, the verse
+ * above the diorama, the clock and Salah below it. The dock is untouched.
+ */
+
+#diorama, #diorama-sky, #diorama-wipe, #diorama-back {
+  position: fixed; top: 0; left: 0; display: block;
+  image-rendering: pixelated;
+  pointer-events: none;
+  opacity: 0; transition: opacity 0.6s;
+}
+#diorama.on, #diorama-sky.on, #diorama-wipe.on, #diorama-back.on { opacity: 1; }
+/* The change between the two dioramas is drawn on its own canvas, only while it runs */
+#diorama-wipe { display: none; transition: none; }
+#diorama-wipe.on { display: block; }
+
+.diorama-area { display: none; }
+html.diorama .diorama-area {
+  display: block;
+  grid-column: 1 / -1; grid-row: 1 / -1;
+  min-height: 16rem;
+  pointer-events: none;
+}
+
+/* ---- the boxes on the glass walls: each is placed by a matrix from its top-left corner */
+.diorama-walls { position: fixed; inset: 0; pointer-events: none; }
+.diorama-walls > * {
+  position: absolute; left: 0; top: 0; margin: 0;
+  transform-origin: 0 0;
+  pointer-events: auto;
+}
+/* The back wall holds the Quran verse alone, wide enough to fill the wall above the roofline */
+.diorama-walls > .top-center { width: 46rem; }
+.diorama-walls > .top-center .verse-stack, .diorama-walls > .top-center .verse-stack figure { width: 100%; max-width: none; }
+/* The name box is not shown with the diorama, on any screen; the 2D home keeps it */
+html.diorama #home-title { display: none; }
+.diorama-walls > .top-left, .diorama-walls > .top-right { width: max-content; }
+/* Nearly solid, so the text reads over the scenery behind the glass */
+.diorama-walls .panel { background: color-mix(in srgb, var(--panel) 90%, transparent); }
+
+/* The page over the canvas lets the pointer through on the home page, except its label and keyboard links */
+@media (min-width: 901px) {
+  html.diorama-home #app { pointer-events: none; }
+  html.diorama-home .diorama-label, html.diorama-home .diorama-links { pointer-events: auto; }
+}
+
+/* ---- the label over the object being pointed at, tapped or focused (dashboard box, dotted leader) */
+.diorama-label {
+  position: fixed; z-index: 4; display: none;
+  transform: translate(-50%, calc(-100% - 0.8rem));
+  align-items: baseline; gap: 0.5rem;
+  min-width: 13rem; padding: 0.45rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, transparent);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  color: var(--fg); text-decoration: none; white-space: nowrap;
+  font-size: 0.9rem;
+}
+.diorama-label.on { display: flex; }
+.diorama-label:hover, .diorama-label.focus { border-color: var(--accent); }
+.diorama-label .dots { flex: 1; border-bottom: 1px dotted color-mix(in srgb, var(--muted) 90%, transparent); transform: translateY(-0.3em); }
+.diorama-label .go { color: var(--accent); }
+
+/* ---- the keyboard route: real links, out of sight; the label above shows which one has focus */
+.diorama-links { position: fixed; left: 0; top: 0; }
+.diorama-links a, .diorama-links button {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+html:not(.diorama) .diorama-links, html:not(.diorama) .diorama-label { display: none; }
+
+@media (max-width: 900px) {
+  html.diorama .diorama-area { width: 100%; flex: 1 1 auto; min-height: 50vh; }
+  /* The verse above the diorama, the clock and Salah below it */
+  html.diorama .home .top-left, html.diorama .home .top-right { order: 1; }
+  .diorama-label { min-width: 11rem; }
+}
