@@ -1,4 +1,4 @@
-import { InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Vector2 } from 'three'
+import { Color, DataTexture, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, Vector2 } from 'three'
 import { hash } from '../engine/scene/pixels.js'
 import { VoxelWorld } from './voxels.js'
 
@@ -7,12 +7,18 @@ import { VoxelWorld } from './voxels.js'
  * outside the glass box, mostly solid, fading out toward the screen's sides and bottom so it has no
  * hard edge. From the mataf outward:
  *
- * - the white marble plaza, level with the diorama's floor;
+ * - the white marble plaza, level with the diorama's floor (one flat picture, not blocks);
  * - the Ottoman portico: a grey stone arcade with golden-brown pointed arches and a row of small
  *   grey domes on its roof, all the way round;
  * - the Saudi portico (the mataf expansion): four storeys of white marble arcades with gold rails,
- *   and the expansion building behind it with rows of windows;
- * - tall white minarets with balconies and gold crescents, and the clock tower far behind.
+ *   and the first expansion building behind it with rows of windows;
+ * - tall white minarets with balconies and gold crescents, and the clock tower;
+ * - the great expansion, the outermost layer: two terraces of cream stone with tall arched windows
+ *   and rows of domes on the roofs;
+ * - far behind, pale rocky hills in big blocks, peeking over the roofs.
+ *
+ * Only what the camera can see is written (see mass()), so the larger rings stay about as cheap as
+ * the old, smaller ones.
  *
  * The camera looks from the front-right, so at the front and on the right the ring keeps only the
  * low Ottoman arcade; the tall storeys step down toward that side and do not hide the Kaaba.
@@ -30,12 +36,18 @@ const C = {
   exWhite: '#f3f2ee', exShade: '#d9d7d1', exOpen: '#2d2a2e', exRail: '#e6e3dc', exGold: '#c9a14a',
   minLit: '#f7f4ec', minShade: '#d6d0c4', minBalcony: '#e8e3d8', gold: '#d9b25a',
   marble: '#f7f7f4', marble2: '#eeeeea', tile: '#e4e3de',
+  xaStone: '#ece6da', xaShade: '#d3ccbe', xaGlass: '#7f93a8', xaGold: '#c9a14a', xaRoof: '#f4f1ea',
+  hill: '#b5aaa6', hillShade: '#a69c9a', hillRock: '#aba09c', hillFar: '#c2c2c8', hillFarShade: '#b5b6be',
   tower: '#d8d2c6', towerShade: '#bdb6a8', towerGlass: '#8fa3ba', clock: '#f4f2ea', clockRim: '#2f7a52', clockHand: '#2a2420',
 }
 const OPACITY = 0.88
 
 const INNER = 36 // the diorama's floor runs to here; the plaza starts outside it
-const PLAZA = 84
+const PLAZA = 118
+const HILL_BLOCK = 3 // the hills' blocks, in voxels
+/** The clock tower's foot, south of the mosque, between the first and the great expansion. */
+const TOWER = { x: -15, z: -90 }
+const nearTower = (x, z) => Math.abs(x - TOWER.x) <= 16 && Math.abs(z - TOWER.z) <= 16
 /** Rounded-square distance from the centre (the porticoes' plan), and the angle round it. */
 const squircle = (x, z, p) => (Math.abs(x) ** p + Math.abs(z) ** p) ** (1 / p)
 /** How many of the tall storeys stand here: none at the front and right (x + z large), all four behind. */
@@ -43,12 +55,16 @@ const storeys = (x, z) => Math.max(0, Math.min(4, Math.ceil((26 - (x + z)) / 8))
 
 export function buildHaram() {
   const w = new VoxelWorld()
-  plaza(w)
   ottoman(w)
   saudi(w)
+  expansion(w)
   minarets(w)
   clockTower(w)
   const root = w.build()
+  // The hills, far off, in blocks three times the size
+  const hw = new VoxelWorld()
+  hills(hw)
+  const hillRoot = hw.build()
 
   const uRes = { value: new Vector2(1, 1) }
   // The fade: full in the middle, gone at the screen's left and right edges and its bottom
@@ -73,14 +89,26 @@ export function buildHaram() {
   const depth = withFade(new MeshBasicMaterial({ colorWrite: false }), 'if (haramFade() < 0.97) discard;')
 
   const meshes = []
-  root.traverse((m) => {
+  const add = (scale) => (m) => {
     if (!m.isInstancedMesh) return
     m.material = look
     m.renderOrder = 1
     const pre = new InstancedMesh(m.geometry, depth, m.count)
     pre.instanceMatrix = m.instanceMatrix
+    m.scale.setScalar(scale)
+    pre.scale.setScalar(scale)
     meshes.push(pre, m)
-  })
+  }
+  root.traverse(add(1))
+  hillRoot.traverse(add(HILL_BLOCK))
+
+  // The plaza: one flat picture of marble, a pixel per voxel, rather than tens of thousands of blocks
+  const map = plazaTexture()
+  const floor = new PlaneGeometry(2 * PLAZA + 1, 2 * PLAZA + 1).rotateX(-Math.PI / 2).translate(0, -0.5, 0)
+  const floorLook = new Mesh(floor, withFade(new MeshLambertMaterial({ map, transparent: true, opacity: OPACITY, depthWrite: false, alphaTest: 0.5 }), 'gl_FragColor.a *= haramFade();'))
+  floorLook.renderOrder = 1
+  const floorDepth = new Mesh(floor, withFade(new MeshBasicMaterial({ map, colorWrite: false, alphaTest: 0.5 }), 'if (haramFade() < 0.97) discard;'))
+  meshes.push(floorDepth, floorLook)
   return {
     meshes,
     /** The render's size in pixels, for the fade. */
@@ -92,11 +120,39 @@ export function buildHaram() {
 
 // ------------------------------------------------------------------ the plaza
 
-function plaza(w) {
-  for (let x = -PLAZA; x <= PLAZA; x++)
-    for (let z = -PLAZA; z <= PLAZA; z++) {
-      if (Math.abs(x) <= INNER && Math.abs(z) <= INNER) continue
-      w.set(x, -1, z, x % 6 === 0 || z % 6 === 0 ? C.tile : hash(x, z) < 0.25 ? C.marble2 : C.marble, 'haram')
+/** The plaza's marble, a texel per voxel: x runs along the picture's width, z down its height. */
+function plazaTexture() {
+  const size = 2 * PLAZA + 1, data = new Uint8Array(size * size * 4), c = new Color()
+  for (let j = 0; j < size; j++)
+    for (let i = 0; i < size; i++) {
+      const x = i - PLAZA, z = PLAZA - j // the plane's first row lies at +z
+      const o = (j * size + i) * 4
+      if (squircle(x, z, 3) > PLAZA) continue // outside it: clear
+      c.set(x % 6 === 0 || z % 6 === 0 ? C.tile : hash(x, z) < 0.25 ? C.marble2 : C.marble)
+      data.set([c.r * 255, c.g * 255, c.b * 255, 255], o)
+    }
+  const t = new DataTexture(data, size, size)
+  t.magFilter = t.minFilter = NearestFilter
+  t.colorSpace = SRGBColorSpace
+  t.needsUpdate = true
+  return t
+}
+
+/**
+ * A building's mass on the plan: `top(x, z)` is its roof height there, or -1 where it does not
+ * stand. Only the voxels the camera could see are written: the roof, and a column's sides down to
+ * the lower of its +x and +z neighbours (its inside is never set, which keeps the big rings cheap).
+ */
+function mass(w, x0, x1, z0, z1, top, color) {
+  for (let x = x0; x <= x1; x++)
+    for (let z = z0; z <= z1; z++) {
+      const t = top(x, z)
+      if (t < 0) continue
+      const low = Math.min(top(x + 1, z), top(x, z + 1))
+      for (let y = Math.max(0, low < 0 ? 0 : low); y <= t; y++) {
+        const c = color(x, y, z, t)
+        if (c) w.set(x, y, z, c, 'haram')
+      }
     }
 }
 
@@ -104,7 +160,7 @@ function plaza(w) {
 
 /** A grey stone arcade round the mataf, arches facing in, with a small dome over every bay. */
 function ottoman(w) {
-  const r0 = 46, r1 = 50, p = 6, bay = 5
+  const r0 = 44, r1 = 51, p = 6, bay = 5
   for (let x = -r1 - 1; x <= r1 + 1; x++)
     for (let z = -r1 - 1; z <= r1 + 1; z++) {
       const d = squircle(x, z, p)
@@ -142,47 +198,111 @@ function ottoman(w) {
 
 // ------------------------------------------------------------------ the Saudi portico
 
-/** Four storeys of white marble arcades in a ring, and the expansion building behind with windows. */
+/** Four storeys of white marble arcades in a ring, and the first expansion building behind it. */
 function saudi(w) {
-  const r0 = 56, r1 = 62, level = 6, bay = 6
-  for (let x = -r1 - 1; x <= r1 + 1; x++)
-    for (let z = -r1 - 1; z <= r1 + 1; z++) {
-      const d = squircle(x, z, 3)
-      const n = storeys(x, z)
-      if (d < r0 || d > r1 || !n) continue
+  const r0 = 57, r1 = 64, level = 6, bay = 6
+  mass(w, -r1 - 1, r1 + 1, -r1 - 1, r1 + 1,
+    (x, z) => { const d = squircle(x, z, 3), n = storeys(x, z); return d < r0 || d > r1 || !n ? -1 : n * level },
+    (x, y, z, top) => {
       const s = Math.round(Math.atan2(z, x) * r0), k = ((s % bay) + bay) % bay
-      const face = d < r0 + 1
-      const top = n * level
-      for (let y = 0; y <= top; y++) {
-        const ly = y % level
-        let c = (x + z + y) % 7 === 0 ? C.exShade : C.exWhite
-        if (face) {
-          if (ly === 0) c = C.exRail // each storey's floor edge
-          else if (ly === 1 && k !== 0) c = C.exGold // its gold rail
-          else if (k >= 1 && k <= 4 && ly >= 2 && ly <= 4) c = C.exOpen
-          else if (ly === 5 && (k === 2 || k === 3)) c = C.exOpen // the arch's crown
-          else if (k === 0) c = C.exShade
-        }
-        if (y === top) c = C.exRail // the parapet
-        w.set(x, y, z, c, 'haram')
+      const face = squircle(x, z, 3) < r0 + 1
+      const ly = y % level
+      if (y === top) return C.exRail // the parapet
+      let c = (x + z + y) % 7 === 0 ? C.exShade : C.exWhite
+      if (face) {
+        if (ly === 0) c = C.exRail // each storey's floor edge
+        else if (ly === 1 && k !== 0) c = C.exGold // its gold rail
+        else if (k >= 1 && k <= 4 && ly >= 2 && ly <= 4) c = C.exOpen
+        else if (ly === 5 && (k === 2 || k === 3)) c = C.exOpen // the arch's crown
+        else if (k === 0) c = C.exShade
       }
-    }
-  // The expansion building behind: taller, plain white stone with rows of dark windows
-  for (let x = -74; x <= 74; x++)
-    for (let z = -74; z <= 74; z++) {
+      return c
+    })
+  // The first expansion behind it: plain stone with rows of dark windows
+  const e0 = 74, e1 = 84
+  mass(w, -e1 - 1, e1 + 1, -e1 - 1, e1 + 1,
+    (x, z) => { const d = squircle(x, z, 3), n = storeys(x, z); return d < e0 || d > e1 || n < 2 || nearTower(x, z) ? -1 : 6 + n * 5 },
+    (x, y, z, top) => {
+      if (y === top) return C.exWhite
+      const face = squircle(x, z, 3) < e0 + 1
+      const s = Math.round(Math.atan2(z, x) * e0)
+      if (face && y % 6 >= 2 && y % 6 <= 4 && ((s % 4) + 4) % 4 !== 0 && y < top - 1) return C.exOpen
+      return C.exShade
+    })
+}
+
+// ------------------------------------------------------------------ the great expansion
+
+/**
+ * The outermost layer: the great northern expansion (King Abdullah's), wrapping round the back. Two
+ * terraces of cream stone, the front one lower; tall arched windows of blue-grey glass between gold
+ * bands, and a row of small white domes along each roof. It steps down to nothing at the front and
+ * right like the rings inside it, and leaves room for the clock tower.
+ */
+function expansion(w) {
+  const a0 = 94, a1 = 100, b1 = 107, bay = 7
+  const n = (x, z) => storeys(x, z)
+  mass(w, -b1 - 1, b1 + 1, -b1 - 1, b1 + 1,
+    (x, z) => {
+      const d = squircle(x, z, 3), k = n(x, z)
+      if (d < a0 || d > b1 || k < 2 || nearTower(x, z)) return -1
+      return d <= a1 ? 8 + k * 5 : 10 + k * 5
+    },
+    (x, y, z, top) => {
       const d = squircle(x, z, 3)
-      const n = storeys(x, z)
-      if (d < 66 || d > 72 || n < 2) continue
-      const top = 8 + n * 5
-      const s = Math.round(Math.atan2(z, x) * 66)
-      const face = d < 67
-      for (let y = 0; y <= top; y++) {
-        let c = C.exShade
-        if (face && y % 6 >= 2 && y % 6 <= 4 && ((s % 4) + 4) % 4 !== 0 && y < top - 1) c = C.exOpen
-        if (y === top) c = C.exWhite
-        w.set(x, y, z, c, 'haram')
-      }
+      const r = d <= a1 ? a0 : a1
+      const face = d < r + 1 // facing in, toward the Kaaba
+      const s = Math.round(Math.atan2(z, x) * r), k = ((s % bay) + bay) % bay
+      if (y === top) return C.xaRoof
+      if (y === top - 1) return C.xaGold // the band under the roof
+      if (!face) return (x + z + y) % 9 === 0 ? C.xaShade : C.xaStone
+      const ly = y % 8
+      if (ly === 0) return C.xaGold // a gold band at every floor
+      if (k === 0) return C.xaShade // the piers
+      if (ly >= 2 && ly <= 6 && k >= 2 && k <= 5) return ly === 6 && (k === 2 || k === 5) ? C.xaStone : C.xaGlass // a tall arched window
+      return C.xaStone
+    })
+  // A row of small domes along each terrace's roof, at the back
+  const done = new Set()
+  for (const [r, at] of [[(a0 + a1) / 2, (k) => 8 + k * 5], [(a1 + b1) / 2, (k) => 10 + k * 5]])
+    for (let i = 0; i < 2 * Math.PI * 90; i++) {
+      const a = i / 90
+      let rr = r * 0.7
+      while (squircle(Math.cos(a) * rr, Math.sin(a) * rr, 3) < r) rr += 0.25
+      const cx = Math.round(Math.cos(a) * rr), cz = Math.round(Math.sin(a) * rr)
+      if (Math.round(a * r) % 9 !== 0 || done.has(`${cx},${cz}`)) continue
+      const k = n(cx, cz)
+      if (k < 2 || nearTower(cx, cz)) continue
+      done.add(`${cx},${cz}`)
+      const y = at(k) + 1
+      w.fill(cx - 1, cx + 1, y, y, cz - 1, cz + 1, C.otDomeHi, 'haram')
+      w.set(cx, y + 1, cz, C.minLit, 'haram')
+      w.set(cx, y + 2, cz, C.gold, 'haram')
     }
+}
+
+// ------------------------------------------------------------------ the hills
+
+/**
+ * The rocky hills Makkah sits among, far behind the mosque: hazy brown-grey, paler the further
+ * they are, so they read as distance rather than as one more wall. Only round the back.
+ */
+function hills(w) {
+  const r0 = 116, r1 = 150, B = HILL_BLOCK
+  const height = (i, k) => {
+    const x = i * B, z = k * B, d = Math.hypot(x, z)
+    // Only straight behind, where they peek over the roofs between the minarets and the clock tower
+    if (d < r0 || d > r1 || x + z > -80 || Math.abs(x - z) > 150) return -1
+    const ridge = Math.sin(x * 0.08 + 0.5) * Math.cos(z * 0.07) + 0.5 * Math.sin((x + 2 * z) * 0.05 + 1.3)
+    const rise = (d - r0) / (r1 - r0)
+    return Math.max(0, Math.round((6 + rise * 14 + ridge * 5) / B))
+  }
+  const n = Math.ceil(r1 / B)
+  mass(w, -n, n, -n, n, height, (i, y, k, top) => {
+    const far = (Math.hypot(i, k) * B - r0) / (r1 - r0)
+    if (y === top) return far > 0.5 ? C.hillFar : hash(i, k + y) < 0.3 ? C.hillRock : C.hill
+    return far > 0.5 ? C.hillFarShade : C.hillShade
+  })
 }
 
 // ------------------------------------------------------------------ minarets and the clock tower
@@ -190,7 +310,7 @@ function saudi(w) {
 function minarets(w) {
   // Round the back half of the ring, where they do not stand in front of the Kaaba
   for (const deg of [132, 165, 195, 225, 242, 290, 318]) {
-    const a = (deg * Math.PI) / 180, r = 64
+    const a = (deg * Math.PI) / 180, r = 70
     const mx = Math.round(Math.cos(a) * r), mz = Math.round(Math.sin(a) * r)
     w.fill(mx - 2, mx + 2, 0, 12, mz - 2, mz + 2, (x, y) => (y === 12 ? C.minBalcony : C.minShade), 'haram') // the base
     for (let y = 13; y <= 48; y++)
@@ -214,7 +334,7 @@ function minarets(w) {
  * faces and crescent, fits on screen. Straight behind, it would run off the top.
  */
 function clockTower(w) {
-  const cx = -15, cz = -90
+  const cx = TOWER.x, cz = TOWER.z
   const shell = (x0, x1, y0, y1, z0, z1, color) => {
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++)
