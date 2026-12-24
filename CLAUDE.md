@@ -74,7 +74,9 @@ Also available in the picker and scenery mode: `aqsa-sunset`, `journey`.
     along the narthex in the Atlanta outfits; it too has nothing clickable. The Al-Aqsa Fajr
     diorama (`js/diorama/aqsa.js`) has the two of us walking with the worshippers to the Qibli
     mosque's porch, in the Atlanta outfits; nothing clickable either. The walkers of the look-only
-    dioramas share `js/diorama/people.js`.
+    dioramas share `js/diorama/people.js`. The Madinah Maghrib diorama (`js/diorama/nabawi.js`, the
+    Green Dome) has the two of us walking to Bab al-Salam in the Saudi clothes of the 2D Madinah
+    couple (`vien-saudi`, `wife-saudi`); nothing clickable.
 - **Faces are always plain** on any character, as in the dashboard.
 - **Never type Quran text by hand.** Verses come from `data/verses.json`, which the sync script builds
   from the dashboard's `quran.json` (Tanzil, unmodified). The verse list is the dashboard's curated
