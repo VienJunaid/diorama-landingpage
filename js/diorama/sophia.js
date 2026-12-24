@@ -1,6 +1,6 @@
-import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshLambertMaterial } from 'three'
 import { hash } from '../engine/scene/pixels.js'
 import { buildIstanbul } from './istanbul.js'
+import { birds, crowd, us, walkersOn } from './people.js'
 
 /*
  * The third diorama: Hagia Sophia in the warm Asr light, seen from its garden on the south-west
@@ -40,11 +40,7 @@ const VISITOR = {
   legs: ['#2a2a35', '#3a3440', '#4a4a58', '#2c3448', '#6a5a4a'],
   skin: ['#e2b793', '#c99a74', '#a8785a', '#8a5c40', '#f0cba8'],
   scarf: ['#c98a8f', '#3a4a5a', '#e8e0d4', '#8a6a6a', '#2a2a30'],
-}
-/** The two of us, in the Atlanta outfits of the courtyard diorama (scene.js), with plain faces. */
-const US = {
-  him: ['#2c2c35', '#f4f2ee', '#f4f2ee', '#1b1a20', '#e2b793', '#1d1b20'], // trousers, thobe, vest, face, cap
-  her: ['#efe6d6', '#efe6d6', '#efe6d6', '#c98a8f', '#e2b793', '#c98a8f'], // coat, pink hijab, face
+  scarfs: 0.35,
 }
 
 const N = 36 // the floor runs from -N to N on x and z
@@ -323,64 +319,17 @@ function tomb(w) {
 // ------------------------------------------------------------------ the people
 
 /**
- * Visitors walking the garden's paths, there and back at their own pace, the two of us side by side
- * along the narthex path, and pigeons pecking by the fountain. One InstancedMesh, because they move:
- * a visitor is four small blocks (legs, two of body, head), the two of us six thinner ones with
- * the details of our outfits, a pigeon one small grey block.
+ * Visitors walking the garden's paths, the two of us side by side along the narthex path, and
+ * pigeons pecking by the fountain (people.js).
  */
 function walkers() {
   // Lines there and back: [x0, z0] to [x1, z1], how many walk it
   const lines = [
     [[17, 34], [17, -30], 5], [[36, -12], [15, -12], 3], [[34, 16], [-32, 16], 6], [[14, 31], [-12, 31], 2], [[-14, 18], [-14, 34], 1],
   ]
-  const people = []
-  for (const [li, [[x0, z0], [x1, z1], n]] of lines.entries())
-    for (let i = 0; i < n; i++) {
-      const h = (k) => hash(li * 17 + i, k)
-      const top = VISITOR.top[Math.floor(h(1) * VISITOR.top.length)]
-      const scarf = h(2) < 0.35
-      const colors = [VISITOR.legs[Math.floor(h(3) * VISITOR.legs.length)], top, top, scarf ? VISITOR.scarf[Math.floor(h(4) * VISITOR.scarf.length)] : VISITOR.skin[Math.floor(h(5) * VISITOR.skin.length)]]
-      const side = (h(6) - 0.5) * 1.6 // not all on one line
-      people.push({ from: [x0 + (z0 === z1 ? 0 : side), z0 + (z0 === z1 ? side : 0)], to: [x1 + (z0 === z1 ? 0 : side), z1 + (z0 === z1 ? side : 0)], pace: 0.9 + h(7) * 0.4, ph: h(8) * 100, colors, size: 0.75 })
-    }
-  // The two of us, strolling the path along the narthex, her on his right
-  const ours = { from: [18.5, 30], to: [18.5, -24], pace: 0.7, ph: 10 }
-  people.push({ ...ours, colors: US.him, size: 0.5 })
-  people.push({ ...ours, from: [19.5, 30], to: [19.5, -24], colors: US.her, size: 0.5 })
-  // Pigeons round the fountain
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + hash(i, 3), r = 8.5 + hash(i, 4) * 2
-    people.push({ pigeon: true, x: FOUNTAIN.x + Math.cos(a) * r, z: FOUNTAIN.z + Math.sin(a) * r, ph: hash(i, 5) * 6, colors: ['#5a5a66'] })
-  }
-
-  const count = people.reduce((n, p) => n + p.colors.length, 0)
-  const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshLambertMaterial(), count)
-  mesh.name = 'visitors'
-  const m = new Matrix4(), s = new Matrix4(), col = new Color()
-  let k = 0
-  for (const p of people) for (const c of p.colors) mesh.setColorAt(k++, col.set(c))
-  mesh.instanceColor.needsUpdate = true
-  const place = (t) => {
-    let i = 0
-    for (const p of people) {
-      if (p.pigeon) {
-        const peck = Math.sin(t * 3 + p.ph) > 0.7 ? -0.15 : 0
-        s.makeScale(0.45, 0.4, 0.6)
-        mesh.setMatrixAt(i++, m.makeTranslation(p.x, -0.3 + peck, p.z).multiply(s))
-        continue
-      }
-      const [x0, z0] = p.from, [x1, z1] = p.to
-      const len = Math.hypot(x1 - x0, z1 - z0)
-      const d = (t * p.pace + p.ph) % (2 * len)
-      const f = (d < len ? d : 2 * len - d) / len // there and back
-      const x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f
-      const bob = Math.abs(Math.sin(t * 4 + p.ph)) * 0.06
-      const hgt = p.size // each block's height
-      s.makeScale(p.size === 0.5 ? 0.6 : 0.7, hgt, p.size === 0.5 ? 0.6 : 0.7)
-      p.colors.forEach((c, j) => mesh.setMatrixAt(i++, m.makeTranslation(x, -0.5 + hgt * (j + 0.5) + bob, z).multiply(s)))
-    }
-    mesh.instanceMatrix.needsUpdate = true
-  }
-  place(0)
-  return { mesh, update: place }
+  return crowd([
+    ...walkersOn(lines, VISITOR),
+    ...us([18.5, 30], [18.5, -24], [1, 0]), // her on his right
+    ...birds(9, FOUNTAIN.x, FOUNTAIN.z, 8.5),
+  ])
 }

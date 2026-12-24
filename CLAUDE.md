@@ -71,7 +71,10 @@ Also available in the picker and scenery mode: `aqsa-sunset`, `journey`.
     the tawaf side by side among the pilgrims: him in white ihram, her in a white abaya and cream
     hijab. Nothing in that scene is clickable, out of respect. The Hagia Sophia diorama
     (`js/diorama/sophia.js`, asked for the same day) has the two of us strolling the garden path
-    along the narthex in the Atlanta outfits; it too has nothing clickable.
+    along the narthex in the Atlanta outfits; it too has nothing clickable. The Al-Aqsa Fajr
+    diorama (`js/diorama/aqsa.js`) has the two of us walking with the worshippers to the Qibli
+    mosque's porch, in the Atlanta outfits; nothing clickable either. The walkers of the look-only
+    dioramas share `js/diorama/people.js`.
 - **Faces are always plain** on any character, as in the dashboard.
 - **Never type Quran text by hand.** Verses come from `data/verses.json`, which the sync script builds
   from the dashboard's `quran.json` (Tanzil, unmodified). The verse list is the dashboard's curated

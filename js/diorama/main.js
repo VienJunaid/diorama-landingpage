@@ -3,8 +3,9 @@ import { startLoop } from '../engine/renderer/loop.js'
 import { hash } from '../engine/scene/pixels.js'
 import { nextPrayer } from '../engine/lib/prayerClock.js'
 import { config } from '../config.js'
+import { buildAqsa } from './aqsa.js'
 import { createCamera } from './camera.js'
-import { addAsrLights, addDayLights, addNightLights, paintAsrSky, paintDaySky, paintSky } from './lighting.js'
+import { addAsrLights, addDayLights, addFajrLights, addNightLights, paintAsrSky, paintDaySky, paintFajrSky, paintSky } from './lighting.js'
 import { createInteraction } from './interact.js'
 import { buildKaaba } from './kaaba.js'
 import { buildScene } from './scene.js'
@@ -17,11 +18,12 @@ import { createWalls } from './walls.js'
  * pixels are as chunky as the 2D scenes'. It covers the screen with its own sky and frames the
  * diorama in `area`, an empty box in the home page's layout.
  *
- * Two dioramas, each with its own sky and light, shown by `show(name)`:
+ * Four dioramas, each with its own sky and light, shown by `show(name)`:
  * - farooq: Masjid Al-Farooq's courtyard at night, which is also the home page's menu
  *   (interact.js, links.js): `onOpen(link)` is called when a visitor opens an object.
  * - kaaba: the Kaaba at midday with the tawaf, only to be looked at.
  * - sophia: Hagia Sophia in the Asr light with its garden, only to be looked at.
+ * - aqsa: Al-Aqsa at Fajr, the Qibli mosque and the Dome of the Rock, only to be looked at.
  * Changing from one to the other sweeps across like the 2D scenes' pixel wipe: a jagged front of
  * glowing blocks in the new scene's accent.
  *
@@ -41,6 +43,7 @@ const LIGHTS = {
   night: { lights: addNightLights, sky: paintSky },
   day: { lights: addDayLights, sky: paintDaySky },
   asr: { lights: addAsrLights, sky: paintAsrSky },
+  fajr: { lights: addFajrLights, sky: paintFajrSky },
 }
 /** On wide screens, the glass box's share of the window's width at least. */
 const BOX_SHARE = 0.52
@@ -104,6 +107,7 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
     farooq: makeSet({ build: buildScene, light: 'night', menu: true, accent: '#ffd166' }),
     kaaba: makeSet({ build: buildKaaba, light: 'day', menu: false, accent: '#d9b25a' }),
     sophia: makeSet({ build: buildSophia, light: 'asr', menu: false, accent: '#e6b85a' }),
+    aqsa: makeSet({ build: buildAqsa, light: 'fajr', menu: false, accent: '#ffd44a' }),
   }
   current = sets.farooq
 

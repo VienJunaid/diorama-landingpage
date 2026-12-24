@@ -5,6 +5,7 @@ import { bayer, hash } from '../engine/scene/pixels.js'
  * Night (the Al-Farooq courtyard): a cool sky and moonlight over everything, and warm floodlights
  * on the masjid's facade. Day (the Kaaba): the 2D Kaaba scene's pale midday sky and a high sun.
  * Asr (Hagia Sophia): the 2D Sophia scene's warm sky and a low sun from the west.
+ * Fajr (Al-Aqsa): the blue light before sunrise, a pink-gold line low in the east, the last stars.
  * The windows, arches, lanterns and the board glow on their own (voxels.js), so they stay warm
  * whatever the lights do.
  */
@@ -89,6 +90,66 @@ function paintSunSky(canvas, w, h, look) {
   }
   g.putImageData(img, 0, 0)
   return { twinkle() {} }
+}
+
+/**
+ * Fajr at Al-Aqsa: a cool blue light from the whole sky, and a soft pink one from the east (+z)
+ * where the sun is about to rise; the lanterns and windows glow on their own (voxels.js).
+ */
+export function addFajrLights(scene) {
+  scene.add(new AmbientLight('#b4bce4', 0.95))
+  const sky = new DirectionalLight('#aab6e8', 0.45)
+  sky.position.set(0.2, 1, 0.1)
+  const dawn = new DirectionalLight('#ffc4a8', 0.75)
+  dawn.position.set(0.15, 0.3, 1)
+  scene.add(sky, sky.target, dawn, dawn.target)
+}
+
+/** The 2D Al-Aqsa scene's dawn sky (sunset.js's dawn palettes), a third of the way to sunrise. */
+const SKY_FAJR = ['#1e2552', '#283166', '#34407a', '#4a528c', '#655f98', '#83699a', '#a27598', '#c08494', '#dc9a8e', '#f0b68e']
+const DAWN_GLOW = '#fbd3a0', DAWN_GLOW_SOFT = '#f2b896'
+
+/**
+ * The Fajr sky: the dithered gradient from deep blue to a pink-gold horizon, brighter low in the
+ * east (the screen's left), and the last stars, fewer toward the horizon. `twinkle(t)` redraws them.
+ */
+export function paintFajrSky(canvas, w, h) {
+  canvas.width = w
+  canvas.height = h
+  const g = canvas.getContext('2d')
+  const img = g.createImageData(w, h)
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const sky = SKY_FAJR.map(rgb), star = rgb(STAR), dim = rgb(STAR_DIM), glow = rgb(DAWN_GLOW), soft = rgb(DAWN_GLOW_SOFT)
+  const put = (x, y, c) => img.data.set([...c, 255], (y * w + x) * 4)
+  const s = h / 120
+  const stars = []
+  const starChance = 0.008 / (s * s)
+  // The east's glow: an ellipse low on the left, dithered out at its edge
+  const gx = w * 0.12, gy = h * 0.78, grx = w * 0.42, gry = h * 0.3
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const f = Math.min(0.999, y / (h * 0.9)) * (sky.length - 1)
+      const i = Math.floor(f)
+      put(x, y, f - i > bayer(x, y) ? sky[Math.min(sky.length - 1, i + 1)] : sky[i])
+      const e = Math.hypot((x - gx) / grx, (y - gy) / gry)
+      if (e < 1 && bayer(x, y) < (1 - e) * 0.9) put(x, y, e < 0.45 ? glow : soft)
+      else if (y < h * 0.4 && hash(x, y) < starChance * (1 - y / (h * 0.4))) {
+        put(x, y, hash(y, x) < 0.4 ? star : dim)
+        stars.push({ x, y, ph: hash(y, x) * 6.28, speed: 0.4 + hash(x, y * 3) * 0.8 })
+      }
+    }
+  // The morning star, bright, low in the east above the glow
+  const vx = Math.round(w * 0.2), vy = Math.round(h * 0.3)
+  if (vx < w && vy < h) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) put(vx + dx, vy + dy, dx || dy ? dim : star)
+  g.putImageData(img, 0, 0)
+  return {
+    twinkle(t) {
+      for (const st of stars) {
+        g.fillStyle = Math.sin(t * st.speed + st.ph) > 0.2 ? STAR : STAR_DIM
+        g.fillRect(st.x, st.y, 1, 1)
+      }
+    },
+  }
 }
 
 export function addNightLights(scene) {
