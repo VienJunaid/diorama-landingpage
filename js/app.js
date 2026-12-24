@@ -129,7 +129,8 @@ async function boot() {
   view.page = pageFromHash()
 
   const sceneView = createSceneView($('#scene'), config, loaded)
-  // The 3D home scene (js/diorama/). Only with ?diorama in the address while it is being built.
+  // The 3D home scene (js/diorama/), on for everyone; ?nodiorama in the address shows the 2D home
+  // instead, and without WebGL the 2D scenes stay.
   // The home backgrounds that have a diorama; the others show their 2D scene as before.
   const DIORAMAS = { 'farooq-isha': 'farooq', 'farooq-isha-couple': 'farooq', 'kaaba-dhuhr': 'kaaba', 'kaaba-dhuhr-couple': 'kaaba', 'sophia-asr': 'sophia', 'sophia-asr-couple': 'sophia', 'aqsa-fajr': 'aqsa', 'aqsa-fajr-couple': 'aqsa', 'madinah-maghrib': 'madinah', 'madinah-maghrib-couple': 'madinah' }
   let diorama = null
@@ -149,7 +150,7 @@ async function boot() {
     $('meta[name="theme-color"]')?.setAttribute('content', theme.background)
   }
   refresh(1, false)
-  if (new URLSearchParams(location.search).has('diorama')) {
+  if (!new URLSearchParams(location.search).has('nodiorama')) {
     document.documentElement.classList.add('diorama')
     import('./diorama/main.js')
       .then(({ createDiorama }) => {

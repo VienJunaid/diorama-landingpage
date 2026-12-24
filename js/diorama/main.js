@@ -106,14 +106,30 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
       : null
     return set
   }
-  const sets = {
-    farooq: makeSet({ build: buildScene, light: 'night', menu: true, accent: '#ffd166' }),
-    kaaba: makeSet({ build: buildKaaba, light: 'day', menu: false, accent: '#d9b25a' }),
-    sophia: makeSet({ build: buildSophia, light: 'asr', menu: false, accent: '#e6b85a' }),
-    aqsa: makeSet({ build: buildAqsa, light: 'fajr', menu: false, accent: '#ffd44a' }),
-    madinah: makeSet({ build: buildNabawi, light: 'maghrib', menu: false, accent: '#45b872' }),
+  /** What each diorama is made from. Each is built the first time it is shown, so the page opens fast. */
+  const RECIPES = {
+    farooq: { build: buildScene, light: 'night', menu: true, accent: '#ffd166' },
+    kaaba: { build: buildKaaba, light: 'day', menu: false, accent: '#d9b25a' },
+    sophia: { build: buildSophia, light: 'asr', menu: false, accent: '#e6b85a' },
+    aqsa: { build: buildAqsa, light: 'fajr', menu: false, accent: '#ffd44a' },
+    madinah: { build: buildNabawi, light: 'maghrib', menu: false, accent: '#45b872' },
   }
-  current = sets.farooq
+  /** The dioramas built so far, by name. */
+  const sets = {}
+  const built = () => Object.values(sets)
+  /** Diorama `name`, built now if it has not been yet, with its sky painted at the render's size. */
+  function setFor(name) {
+    if (!sets[name] && RECIPES[name]) {
+      const s = (sets[name] = makeSet(RECIPES[name]))
+      s.menu?.setEnabled(false)
+      s.view.aim(pointer.x, pointer.y)
+      if (size.w) {
+        s.sky = s.paintSky(s.skyImg, size.w, size.h)
+        s.life.resize?.(size.w, size.h)
+      }
+    }
+    return sets[name]
+  }
 
   // The masjid's wall clock shows the masjid's own time (Atlanta), like the rest of the site
   const clockFmt = new Intl.DateTimeFormat('en-US', { timeZone: config.prayer.timezone, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
@@ -125,12 +141,12 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
   let size = { w: 0, h: 0, p: 0, css: [0, 0] }
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 }
   const skyCtx = skyCanvas.getContext('2d'), wipeCtx = wipeCanvas.getContext('2d')
-  const showSky = () => size.w && skyCtx.drawImage(current.skyImg, 0, 0)
+  const showSky = () => size.w && current && skyCtx.drawImage(current.skyImg, 0, 0)
 
   /** Size the render so the diorama fills `area` at PIXELS_PER_VOXEL, and centre it there. */
   function layout() {
     const r = area.getBoundingClientRect()
-    if (r.width < 8 || r.height < 8) return
+    if (!current || r.width < 8 || r.height < 8) return
     const dpr = window.devicePixelRatio || 1
     const { extent } = current.view
     // Device pixels per world unit if the diorama filled the area, with a little margin. On a wide
@@ -152,7 +168,7 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
       }
       skyCanvas.width = wipeCanvas.width = w
       skyCanvas.height = wipeCanvas.height = h
-      for (const s of Object.values(sets)) {
+      for (const s of built()) {
         s.sky = s.paintSky(s.skyImg, w, h)
         s.life.resize?.(w, h)
       }
@@ -161,7 +177,7 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
     const scale = dpr / p // render pixels per CSS pixel
     // Zoomed in, the walls' tops stay at the area's top and the floor's front runs down toward the dock
     const cy = zoom > 1 ? r.top * scale + (extent.height * fit) / p / 2 : (r.top + r.height / 2) * scale
-    for (const s of Object.values(sets)) s.view.frame(fit / p, (r.left + r.width / 2) * scale, cy, w, h)
+    for (const s of built()) s.view.frame(fit / p, (r.left + r.width / 2) * scale, cy, w, h)
     dirty = true
   }
 
@@ -239,16 +255,17 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
 
   /** Show diorama `name` ('farooq' or 'kaaba'); with `animate`, sweep across from the `dir` side. */
   function show(name, dir = 1, animate = true) {
-    const next = sets[name]
-    if (!next || next === current) return
+    if (!RECIPES[name] || sets[name] === current) return
     if (wipe) endWipe()
-    const sweep = animate && active && !still && size.w > 0
+    const sweep = animate && active && !still && size.w > 0 && current
     if (sweep) {
       // What is on screen now, before the change: the old scene drawn once more, and the sky as shown
       render()
-      wipe = { start: performance.now(), dir, oldScene: scenery(), oldSky: snapshot(skyCanvas) }
+      wipe = { dir, oldScene: scenery(), oldSky: snapshot(skyCanvas) }
     }
-    current.menu?.setEnabled(false)
+    const next = setFor(name) // built now the first time, which may take a moment
+    if (wipe) wipe.start = performance.now()
+    current?.menu?.setEnabled(false)
     current = next
     current.menu?.setEnabled(true)
     if (sweep) {
@@ -276,6 +293,7 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
   let lastCheck = -1, lastTwinkle = -1
   const loop = startLoop(FPS, (t) => {
     // Quiet motion: the strolling couple, swaying lights and twinkling stars, or the tawaf. None of it with reduced motion.
+    if (!current) return
     if (!still) {
       current.life.update(t)
       if (t - lastTwinkle > 0.3) {
@@ -290,16 +308,18 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
     if (Math.abs(ex) + Math.abs(ey) > 0.002) {
       pointer.x += ex * 0.08
       pointer.y += ey * 0.08
-      for (const s of Object.values(sets)) s.view.aim(pointer.x, pointer.y)
+      for (const s of built()) s.view.aim(pointer.x, pointer.y)
       dirty = true
     }
     if (t - lastCheck >= 1 || lastCheck < 0) {
       lastCheck = t
-      const { clock } = sets.farooq.life
-      const now = new Date(), next = nextPrayer(now)
-      const [h, m] = hoursMinutes(now)
-      const nh = next ? hoursMinutes(next.time) : null
-      clock.setTime(h, m, nh ? nh[0] + nh[1] / 60 : null)
+      const clock = sets.farooq?.life.clock // the courtyard's wall clock, once it is built
+      if (clock) {
+        const now = new Date(), next = nextPrayer(now)
+        const [h, m] = hoursMinutes(now)
+        const nh = next ? hoursMinutes(next.time) : null
+        clock.setTime(h, m, nh ? nh[0] + nh[1] / 60 : null)
+      }
       dirty = true // the clock, and the boxes on the walls may have changed size (the clock's digits)
     }
     if (!dirty && !wipe) return
@@ -327,7 +347,7 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
       loop.setPaused(!on)
       if (on) layout()
       else {
-        for (const s of Object.values(sets)) s.menu?.clear()
+        for (const s of built()) s.menu?.clear()
         walls.unmount()
       }
     },
