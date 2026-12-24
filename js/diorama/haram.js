@@ -1,6 +1,6 @@
-import { Color, DataTexture, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, Vector2 } from 'three'
 import { hash } from '../engine/scene/pixels.js'
 import { VoxelWorld } from './voxels.js'
+import { ground, makeBackdrop, mass as massOf, squircle } from './backdrop.js'
 
 /*
  * Masjid al-Haram round the Kaaba diorama, as a backdrop in voxels: a ring of the mosque standing
@@ -25,10 +25,7 @@ import { VoxelWorld } from './voxels.js'
  * Colours follow the 2D Kaaba scene (js/engine/scene/backgrounds/kaaba.js).
  *
  * It is not part of the diorama's world: the camera frames the glass box, and the ring runs off the
- * screen behind it. It is drawn on its own canvas behind the glass walls' boxes (main.js), so the
- * boxes stand in front of it while the Kaaba stands in front of them. The fade is done in the
- * shader from the fragment's place on screen; a depth pass first keeps the ring's own faces from
- * showing through one another.
+ * screen behind it, fading at the edges (backdrop.js).
  */
 
 const C = {
@@ -40,7 +37,6 @@ const C = {
   hill: '#b5aaa6', hillShade: '#a69c9a', hillRock: '#aba09c', hillFar: '#c2c2c8', hillFarShade: '#b5b6be',
   tower: '#d8d2c6', towerShade: '#bdb6a8', towerGlass: '#8fa3ba', clock: '#f4f2ea', clockRim: '#2f7a52', clockHand: '#2a2420',
 }
-const OPACITY = 0.88
 
 const INNER = 36 // the diorama's floor runs to here; the plaza starts outside it
 const PLAZA = 118
@@ -48,8 +44,6 @@ const HILL_BLOCK = 3 // the hills' blocks, in voxels
 /** The clock tower's foot, south of the mosque, between the first and the great expansion. */
 const TOWER = { x: -15, z: -90 }
 const nearTower = (x, z) => Math.abs(x - TOWER.x) <= 16 && Math.abs(z - TOWER.z) <= 16
-/** Rounded-square distance from the centre (the porticoes' plan), and the angle round it. */
-const squircle = (x, z, p) => (Math.abs(x) ** p + Math.abs(z) ** p) ** (1 / p)
 /** How many of the tall storeys stand here: none at the front and right (x + z large), all four behind. */
 const storeys = (x, z) => Math.max(0, Math.min(4, Math.ceil((26 - (x + z)) / 8)))
 
@@ -66,95 +60,13 @@ export function buildHaram() {
   hills(hw)
   const hillRoot = hw.build()
 
-  const uRes = { value: new Vector2(1, 1) }
-  // The fade: full in the middle, gone at the screen's left and right edges and its bottom
-  const fade = `
-    uniform vec2 uRes;
-    float haramFade() {
-      vec2 f = gl_FragCoord.xy / uRes;
-      float side = 1.0 - smoothstep(0.8, 1.0, abs(f.x * 2.0 - 1.0));
-      float bottom = smoothstep(0.03, 0.22, f.y);
-      return side * bottom;
-    }
-  `
-  const withFade = (material, tail) => {
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uRes = uRes
-      shader.fragmentShader = fade + shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${tail}`)
-    }
-    return material
-  }
-  const look = withFade(new MeshLambertMaterial({ transparent: true, opacity: OPACITY, depthWrite: false }), 'gl_FragColor.a *= haramFade();')
-  // Depth only, where the ring is nearly solid: its nearest face wins, so it reads as solid building
-  const depth = withFade(new MeshBasicMaterial({ colorWrite: false }), 'if (haramFade() < 0.97) discard;')
-
-  const meshes = []
-  const add = (scale) => (m) => {
-    if (!m.isInstancedMesh) return
-    m.material = look
-    m.renderOrder = 1
-    const pre = new InstancedMesh(m.geometry, depth, m.count)
-    pre.instanceMatrix = m.instanceMatrix
-    m.scale.setScalar(scale)
-    pre.scale.setScalar(scale)
-    meshes.push(pre, m)
-  }
-  root.traverse(add(1))
-  hillRoot.traverse(add(HILL_BLOCK))
-
-  // The plaza: one flat picture of marble, a pixel per voxel, rather than tens of thousands of blocks
-  const map = plazaTexture()
-  const floor = new PlaneGeometry(2 * PLAZA + 1, 2 * PLAZA + 1).rotateX(-Math.PI / 2).translate(0, -0.5, 0)
-  const floorLook = new Mesh(floor, withFade(new MeshLambertMaterial({ map, transparent: true, opacity: OPACITY, depthWrite: false, alphaTest: 0.5 }), 'gl_FragColor.a *= haramFade();'))
-  floorLook.renderOrder = 1
-  const floorDepth = new Mesh(floor, withFade(new MeshBasicMaterial({ map, colorWrite: false, alphaTest: 0.5 }), 'if (haramFade() < 0.97) discard;'))
-  meshes.push(floorDepth, floorLook)
-  return {
-    meshes,
-    /** The render's size in pixels, for the fade. */
-    resize(width, height) {
-      uRes.value.set(width, height)
-    },
-  }
+  // The plaza: one flat picture of marble rather than tens of thousands of blocks
+  const plaza = ground(PLAZA, (x, z) => (squircle(x, z, 3) > PLAZA ? null : x % 6 === 0 || z % 6 === 0 ? C.tile : hash(x, z) < 0.25 ? C.marble2 : C.marble))
+  return makeBackdrop({ worlds: [[root, 1], [hillRoot, HILL_BLOCK]], grounds: [plaza] })
 }
 
-// ------------------------------------------------------------------ the plaza
-
-/** The plaza's marble, a texel per voxel: x runs along the picture's width, z down its height. */
-function plazaTexture() {
-  const size = 2 * PLAZA + 1, data = new Uint8Array(size * size * 4), c = new Color()
-  for (let j = 0; j < size; j++)
-    for (let i = 0; i < size; i++) {
-      const x = i - PLAZA, z = PLAZA - j // the plane's first row lies at +z
-      const o = (j * size + i) * 4
-      if (squircle(x, z, 3) > PLAZA) continue // outside it: clear
-      c.set(x % 6 === 0 || z % 6 === 0 ? C.tile : hash(x, z) < 0.25 ? C.marble2 : C.marble)
-      data.set([c.r * 255, c.g * 255, c.b * 255, 255], o)
-    }
-  const t = new DataTexture(data, size, size)
-  t.magFilter = t.minFilter = NearestFilter
-  t.colorSpace = SRGBColorSpace
-  t.needsUpdate = true
-  return t
-}
-
-/**
- * A building's mass on the plan: `top(x, z)` is its roof height there, or -1 where it does not
- * stand. Only the voxels the camera could see are written: the roof, and a column's sides down to
- * the lower of its +x and +z neighbours (its inside is never set, which keeps the big rings cheap).
- */
-function mass(w, x0, x1, z0, z1, top, color) {
-  for (let x = x0; x <= x1; x++)
-    for (let z = z0; z <= z1; z++) {
-      const t = top(x, z)
-      if (t < 0) continue
-      const low = Math.min(top(x + 1, z), top(x, z + 1))
-      for (let y = Math.max(0, low < 0 ? 0 : low); y <= t; y++) {
-        const c = color(x, y, z, t)
-        if (c) w.set(x, y, z, c, 'haram')
-      }
-    }
-}
+/** A building's mass, in the Haram's object (backdrop.js). */
+const mass = (w, x0, x1, z0, z1, top, color) => massOf(w, x0, x1, z0, z1, top, color, 'haram')
 
 // ------------------------------------------------------------------ the Ottoman portico
 

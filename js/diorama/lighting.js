@@ -4,6 +4,7 @@ import { bayer, hash } from '../engine/scene/pixels.js'
 /*
  * Night (the Al-Farooq courtyard): a cool sky and moonlight over everything, and warm floodlights
  * on the masjid's facade. Day (the Kaaba): the 2D Kaaba scene's pale midday sky and a high sun.
+ * Asr (Hagia Sophia): the 2D Sophia scene's warm sky and a low sun from the west.
  * The windows, arches, lanterns and the board glow on their own (voxels.js), so they stay warm
  * whatever the lights do.
  */
@@ -25,14 +26,41 @@ export function addDayLights(scene) {
   scene.add(sun, sun.target, fill, fill.target)
 }
 
+/** Late-afternoon sun for Hagia Sophia at Asr: warm and low, from the west (+x), with a cool fill. */
+export function addAsrLights(scene) {
+  scene.add(new AmbientLight('#f6dccd', 0.95))
+  const sun = new DirectionalLight('#ffd09a', 1.35)
+  sun.position.set(1, 0.65, 0.3)
+  const fill = new DirectionalLight('#c4cce6', 0.3)
+  fill.position.set(-0.4, 0.5, 0.7)
+  scene.add(sun, sun.target, fill, fill.target)
+}
+
+/** The 2D Hagia Sophia scene's Asr sky (sophia.js): blue above, warming to gold at the horizon. */
+const ASR = {
+  sky: ['#8ea8cc', '#a3b3cf', '#bdbccb', '#d6c1c0', '#ebc8b0', '#f6d3a6', '#fbdfae'],
+  sun: '#fff2cc', halo: '#fbd9a8', cloud: '#f2d2b8', shade: '#caa2a4',
+  sunAt: [0.86, 0.17], // on the right, toward the west
+  clouds: [[0.18, 0.12, 6], [0.42, 0.22, 4], [0.66, 0.08, 5], [0.78, 0.4, 3]],
+}
+const DAY = {
+  sky: SKY_DAY, sun: SUN, halo: SUN_HALO, cloud: CLOUD, shade: CLOUD_SHADE,
+  sunAt: [0.09, 0.12], // high on the left (the clock tower stands on the right of the Kaaba's sky)
+  clouds: [[0.26, 0.15, 5], [0.36, 0.3, 4], [0.62, 0.1, 6], [0.9, 0.36, 4]],
+}
+
 /** The midday sky: the dithered gradient, a soft sun and a few low clouds. Nothing twinkles. */
-export function paintDaySky(canvas, w, h) {
+export const paintDaySky = (canvas, w, h) => paintSunSky(canvas, w, h, DAY)
+/** The Asr sky, the same way. */
+export const paintAsrSky = (canvas, w, h) => paintSunSky(canvas, w, h, ASR)
+
+function paintSunSky(canvas, w, h, look) {
   canvas.width = w
   canvas.height = h
   const g = canvas.getContext('2d')
   const img = g.createImageData(w, h)
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-  const sky = SKY_DAY.map(rgb), sun = rgb(SUN), halo = rgb(SUN_HALO), cloud = rgb(CLOUD), shade = rgb(CLOUD_SHADE)
+  const sky = look.sky.map(rgb), sun = rgb(look.sun), halo = rgb(look.halo), cloud = rgb(look.cloud), shade = rgb(look.shade)
   const put = (x, y, c) => x >= 0 && y >= 0 && x < w && y < h && img.data.set([...c, 255], (y * w + x) * 4)
   const s = h / 120
   for (let y = 0; y < h; y++)
@@ -41,8 +69,8 @@ export function paintDaySky(canvas, w, h) {
       const i = Math.floor(f)
       put(x, y, f - i > bayer(x, y) ? sky[Math.min(sky.length - 1, i + 1)] : sky[i])
     }
-  // The sun, high on the left (the clock tower stands on the right of the Kaaba's sky), with a dithered halo
-  const sx = Math.round(w * 0.09), sy = Math.round(h * 0.12), sr = Math.round(4 * s)
+  // The sun, with a dithered halo
+  const sx = Math.round(w * look.sunAt[0]), sy = Math.round(h * look.sunAt[1]), sr = Math.round(4 * s)
   for (let y = sy - sr * 3; y <= sy + sr * 3; y++)
     for (let x = sx - sr * 3; x <= sx + sr * 3; x++) {
       const d = Math.hypot(x - sx, y - sy)
@@ -50,7 +78,7 @@ export function paintDaySky(canvas, w, h) {
       else if (d <= sr * 2.6 && bayer(x, y) < 0.55 - (d / (sr * 2.6)) * 0.5) put(x, y, halo)
     }
   // A few flat-bottomed clouds, made of overlapping puffs
-  for (const [cx, cy, n] of [[0.26, 0.15, 5], [0.36, 0.3, 4], [0.62, 0.1, 6], [0.9, 0.36, 4]]) {
+  for (const [cx, cy, n] of look.clouds) {
     for (let k = 0; k < n; k++) {
       const px = w * cx + (k - n / 2) * 5 * s, py = h * cy - Math.sin((k / (n - 1)) * Math.PI) * 2.5 * s, pr = (2.2 + hash(k, n) * 1.6) * s
       const base = h * cy + 1.6 * s

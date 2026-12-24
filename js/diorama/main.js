@@ -4,10 +4,11 @@ import { hash } from '../engine/scene/pixels.js'
 import { nextPrayer } from '../engine/lib/prayerClock.js'
 import { config } from '../config.js'
 import { createCamera } from './camera.js'
-import { addDayLights, addNightLights, paintDaySky, paintSky } from './lighting.js'
+import { addAsrLights, addDayLights, addNightLights, paintAsrSky, paintDaySky, paintSky } from './lighting.js'
 import { createInteraction } from './interact.js'
 import { buildKaaba } from './kaaba.js'
 import { buildScene } from './scene.js'
+import { buildSophia } from './sophia.js'
 import { VoxelWorld } from './voxels.js'
 import { createWalls } from './walls.js'
 
@@ -20,6 +21,7 @@ import { createWalls } from './walls.js'
  * - farooq: Masjid Al-Farooq's courtyard at night, which is also the home page's menu
  *   (interact.js, links.js): `onOpen(link)` is called when a visitor opens an object.
  * - kaaba: the Kaaba at midday with the tawaf, only to be looked at.
+ * - sophia: Hagia Sophia in the Asr light with its garden, only to be looked at.
  * Changing from one to the other sweeps across like the 2D scenes' pixel wipe: a jagged front of
  * glowing blocks in the new scene's accent.
  *
@@ -34,6 +36,12 @@ import { createWalls } from './walls.js'
 const FPS = 30
 /** Render pixels per voxel: 3 shows each voxel's faces and the models' details while the pixels stay big. */
 const PIXELS_PER_VOXEL = 3
+/** Each time of day's lights and sky painter. */
+const LIGHTS = {
+  night: { lights: addNightLights, sky: paintSky },
+  day: { lights: addDayLights, sky: paintDaySky },
+  asr: { lights: addAsrLights, sky: paintAsrSky },
+}
 /** On wide screens, the glass box's share of the window's width at least. */
 const BOX_SHARE = 0.52
 /** But never a render pixel smaller than this many CSS pixels, or it stops looking like pixel art. */
@@ -70,19 +78,20 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
   let current = null
 
   /** One diorama: its voxels, scene, lights, sky, camera and (for the courtyard) its menu. */
-  function makeSet({ build, day, menu, accent }) {
+  function makeSet({ build, light, menu, accent }) {
+    const { lights, sky } = LIGHTS[light]
     const world = new VoxelWorld()
     const life = build(world)
     const scene = new Scene()
     scene.add(world.build(), ...(life.extras ?? []), walls.glass())
-    ;(day ? addDayLights : addNightLights)(scene)
+    lights(scene)
     let backScene = null
     if (life.backdrop) {
       backScene = new Scene()
       backScene.add(...life.backdrop)
-      ;(day ? addDayLights : addNightLights)(backScene)
+      lights(backScene)
     }
-    const set = { life, scene, backScene, accent, day, view: createCamera(walls.extend(world.bounds())), skyImg: document.createElement('canvas'), sky: null }
+    const set = { life, scene, backScene, accent, paintSky: sky, view: createCamera(walls.extend(world.bounds())), skyImg: document.createElement('canvas'), sky: null }
     set.menu = menu
       ? createInteraction({
           isActive: () => active && current === set, root: home, canvas, camera: set.view.camera, world, onOpen, onClear,
@@ -92,8 +101,9 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
     return set
   }
   const sets = {
-    farooq: makeSet({ build: buildScene, day: false, menu: true, accent: '#ffd166' }),
-    kaaba: makeSet({ build: buildKaaba, day: true, menu: false, accent: '#d9b25a' }),
+    farooq: makeSet({ build: buildScene, light: 'night', menu: true, accent: '#ffd166' }),
+    kaaba: makeSet({ build: buildKaaba, light: 'day', menu: false, accent: '#d9b25a' }),
+    sophia: makeSet({ build: buildSophia, light: 'asr', menu: false, accent: '#e6b85a' }),
   }
   current = sets.farooq
 
@@ -135,7 +145,7 @@ export function createDiorama({ area, after, onOpen = () => {}, onClear = () => 
       skyCanvas.width = wipeCanvas.width = w
       skyCanvas.height = wipeCanvas.height = h
       for (const s of Object.values(sets)) {
-        s.sky = (s.day ? paintDaySky : paintSky)(s.skyImg, w, h)
+        s.sky = s.paintSky(s.skyImg, w, h)
         s.life.resize?.(w, h)
       }
       if (!wipe) showSky()

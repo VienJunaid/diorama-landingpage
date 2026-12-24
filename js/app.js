@@ -131,7 +131,7 @@ async function boot() {
   const sceneView = createSceneView($('#scene'), config, loaded)
   // The 3D home scene (js/diorama/). Only with ?diorama in the address while it is being built.
   // The home backgrounds that have a diorama; the others show their 2D scene as before.
-  const DIORAMAS = { 'farooq-isha': 'farooq', 'farooq-isha-couple': 'farooq', 'kaaba-dhuhr': 'kaaba', 'kaaba-dhuhr-couple': 'kaaba' }
+  const DIORAMAS = { 'farooq-isha': 'farooq', 'farooq-isha-couple': 'farooq', 'kaaba-dhuhr': 'kaaba', 'kaaba-dhuhr-couple': 'kaaba', 'sophia-asr': 'sophia', 'sophia-asr-couple': 'sophia' }
   let diorama = null
   /** Bring the canvas and the theme in line with `view`. */
   function refresh(dir = 1, wipe = true) {

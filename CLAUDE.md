@@ -69,7 +69,9 @@ Also available in the picker and scenery mode: `aqsa-sunset`, `journey`.
     cross path. They are drawn in `js/diorama/scene.js` (`couple`), not taken from the synced assets.
     The Kaaba diorama (`js/diorama/kaaba.js`, asked for the same day) also has the two of us, walking
     the tawaf side by side among the pilgrims: him in white ihram, her in a white abaya and cream
-    hijab. Nothing in that scene is clickable, out of respect.
+    hijab. Nothing in that scene is clickable, out of respect. The Hagia Sophia diorama
+    (`js/diorama/sophia.js`, asked for the same day) has the two of us strolling the garden path
+    along the narthex in the Atlanta outfits; it too has nothing clickable.
 - **Faces are always plain** on any character, as in the dashboard.
 - **Never type Quran text by hand.** Verses come from `data/verses.json`, which the sync script builds
   from the dashboard's `quran.json` (Tanzil, unmodified). The verse list is the dashboard's curated
